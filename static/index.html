@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Quản Lý Sinh Viên · B-Tree Index</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1e2230;
+    --border: #2a3045;
+    --accent: #4f9cff;
+    --accent2: #7c5cfc;
+    --success: #34d399;
+    --danger: #f87171;
+    --warning: #fbbf24;
+    --text: #e2e8f0;
+    --text-muted: #64748b;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Be Vietnam Pro', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BG */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(79,156,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(79,156,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; position: relative; z-index: 1; }
+
+  /* HEADER */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 24px;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .logo h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo span { font-size: 12px; color: var(--text-muted); font-family: var(--mono); }
+  .badge {
+    background: rgba(79,156,255,0.1);
+    border: 1px solid rgba(79,156,255,0.3);
+    color: var(--accent);
+    padding: 4px 12px; border-radius: 20px;
+    font-size: 11px; font-family: var(--mono); font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  /* LAYOUT */
+  .layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+
+  /* PANELS */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .panel-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2);
+  }
+  .panel-header h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+  .panel-icon { font-size: 16px; }
+  .panel-body { padding: 20px; }
+
+  /* TABS */
+  .tabs { display: flex; gap: 4px; padding: 16px 20px 0; background: var(--surface2); }
+  .tab {
+    padding: 8px 16px; border-radius: 8px 8px 0 0;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    background: transparent; color: var(--text-muted);
+    border: 1px solid transparent; border-bottom: none;
+    transition: all 0.2s;
+  }
+  .tab.active { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  /* FORM */
+  .form-group { margin-bottom: 14px; }
+  label { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px; }
+  input, select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: var(--sans);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--text-muted); }
+
+  .btn {
+    width: 100%; padding: 11px;
+    border: none; border-radius: 8px;
+    font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s;
+    font-family: var(--sans); letter-spacing: 0.3px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #3b87f0; transform: translateY(-1px); }
+  .btn-danger { background: rgba(248,113,113,0.15); border: 1px solid rgba(248,113,113,0.4); color: var(--danger); }
+  .btn-danger:hover { background: rgba(248,113,113,0.25); transform: translateY(-1px); }
+  .btn-search { background: rgba(79,156,255,0.1); border: 1px solid rgba(79,156,255,0.3); color: var(--accent); }
+  .btn-search:hover { background: rgba(79,156,255,0.2); }
+  .btn-seed { background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.3); color: var(--success); margin-bottom: 20px; }
+  .btn-seed:hover { background: rgba(52,211,153,0.2); }
+
+  /* ALERT */
+  .alert {
+    padding: 10px 14px; border-radius: 8px;
+    font-size: 12px; margin-top: 12px; display: none;
+  }
+  .alert.show { display: block; }
+  .alert-success { background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.3); color: var(--success); }
+  .alert-error { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); color: var(--danger); }
+
+  /* TABLE */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    padding: 10px 14px; text-align: left;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover td { background: rgba(79,156,255,0.04); }
+  tbody tr.highlight td { background: rgba(79,156,255,0.12) !important; }
+  tbody tr.highlight-name td { background: rgba(124,92,252,0.12) !important; }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(42,48,69,0.6);
+    font-size: 13px;
+  }
+  .td-code { font-family: var(--mono); font-size: 12px; color: var(--accent); font-weight: 700; }
+  .gender-m { color: #60a5fa; }
+  .gender-f { color: #f472b6; }
+  .del-btn {
+    padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 700;
+    background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3);
+    color: var(--danger); cursor: pointer; transition: all 0.2s; font-family: var(--sans);
+  }
+  .del-btn:hover { background: rgba(248,113,113,0.25); }
+  .empty-row td { text-align: center; color: var(--text-muted); padding: 32px; font-size: 13px; }
+
+  /* STATS */
+  .stats { display: flex; gap: 12px; margin-bottom: 16px; }
+  .stat { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; flex: 1; }
+  .stat-val { font-size: 22px; font-weight: 700; font-family: var(--mono); color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.8px; }
+
+  /* B-TREE VIZ */
+  .btree-section { margin-top: 20px; }
+  .btree-label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--text-muted); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .btree-label span {
+    background: rgba(79,156,255,0.1); border: 1px solid rgba(79,156,255,0.2);
+    color: var(--accent); padding: 2px 8px; border-radius: 4px; font-size: 10px;
+  }
+  .btree-canvas {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    overflow-x: auto;
+    min-height: 80px;
+  }
+  .btree-empty { color: var(--text-muted); font-size: 12px; text-align: center; padding: 20px; }
+
+  /* SVG TREE */
+  .tree-svg { display: block; margin: 0 auto; }
+  .node-box {
+    rx: 6px; ry: 6px;
+    fill: var(--surface);
+    stroke: var(--border);
+    stroke-width: 1.5;
+    transition: all 0.3s;
+  }
+  .node-box.highlighted { stroke: var(--accent); stroke-width: 2.5; fill: rgba(79,156,255,0.08); }
+  .node-box.highlighted-name { stroke: var(--accent2); stroke-width: 2.5; fill: rgba(124,92,252,0.08); }
+  .node-key { fill: var(--text); font-family: var(--mono); font-size: 10px; font-weight: 700; }
+  .node-key.highlighted { fill: var(--accent); }
+  .node-key.highlighted-name { fill: var(--accent2); }
+  .edge { stroke: var(--border); stroke-width: 1.5; fill: none; }
+
+  /* LOG PANEL */
+  .log-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-top: 16px;
+    max-height: 140px;
+    overflow-y: auto;
+  }
+  .log-entry { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(42,48,69,0.5); font-size: 12px; }
+  .log-entry:last-child { border-bottom: none; }
+  .log-op {
+    flex-shrink: 0; padding: 2px 7px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; font-family: var(--mono);
+    text-transform: uppercase;
+  }
+  .op-add { background: rgba(52,211,153,0.15); color: var(--success); }
+  .op-delete { background: rgba(248,113,113,0.15); color: var(--danger); }
+  .op-search { background: rgba(79,156,255,0.15); color: var(--accent); }
+  .log-msg { color: var(--text-muted); flex: 1; }
+  .log-empty { color: var(--text-muted); font-size: 12px; text-align: center; padding: 8px; }
+
+  /* SEARCH RESULTS */
+  .search-result-panel {
+    background: rgba(79,156,255,0.05);
+    border: 1px solid rgba(79,156,255,0.2);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-top: 12px;
+    display: none;
+  }
+  .search-result-panel.show { display: block; }
+  .search-result-panel h4 { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; letter-spacing: 0.8px; }
+  .search-result-item { font-size: 12px; padding: 4px 0; border-bottom: 1px solid rgba(79,156,255,0.1); }
+  .search-result-item:last-child { border-bottom: none; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🎓</div>
+      <div>
+        <h1>Quản Lý Sinh Viên</h1>
+        <span>B-Tree Index Visualizer</span>
+      </div>
+    </div>
+    <div class="badge">B-TREE ORDER 3</div>
+  </header>
+
+  <div class="layout">
+
+    <!-- LEFT: CONTROLS -->
+    <div>
+
+      <!-- SEED -->
+      <button class="btn btn-seed" onclick="seedData()">⚡ Nạp dữ liệu mẫu (5 sinh viên)</button>
+
+      <!-- THÊM -->
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-header" style="background:rgba(52,211,153,0.07);border-color:rgba(52,211,153,0.2)">
+          <span class="panel-icon">➕</span>
+          <h2 style="color:var(--success)">Thêm Sinh Viên</h2>
+        </div>
+        <div class="panel-body">
+          <div class="form-group">
+            <label>Mã Sinh Viên</label>
+            <input id="add-id" placeholder="VD: SV006" />
+          </div>
+          <div class="form-group">
+            <label>Họ và Tên</label>
+            <input id="add-name" placeholder="VD: Nguyễn Văn A" />
+          </div>
+          <div class="form-group">
+            <label>Giới Tính</label>
+            <select id="add-gender">
+              <option value="Nam">Nam</option>
+              <option value="Nữ">Nữ</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="addStudent()">Thêm sinh viên</button>
+          <div class="alert" id="add-alert"></div>
+        </div>
+      </div>
+
+      <!-- XÓA -->
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-header" style="background:rgba(248,113,113,0.07);border-color:rgba(248,113,113,0.2)">
+          <span class="panel-icon">🗑️</span>
+          <h2 style="color:var(--danger)">Xóa Sinh Viên</h2>
+        </div>
+        <div class="panel-body">
+          <div class="form-group">
+            <label>Mã Sinh Viên</label>
+            <input id="del-id" placeholder="VD: SV003" />
+          </div>
+          <button class="btn btn-danger" onclick="deleteStudent()">Xóa sinh viên</button>
+          <div class="alert" id="del-alert"></div>
+        </div>
+      </div>
+
+      <!-- TÌM KIẾM -->
+      <div class="panel">
+        <div class="panel-header" style="background:rgba(79,156,255,0.07);border-color:rgba(79,156,255,0.2)">
+          <span class="panel-icon">🔍</span>
+          <h2 style="color:var(--accent)">Tìm Kiếm</h2>
+        </div>
+        <div style="padding:0 20px;">
+          <div class="tabs">
+            <div class="tab active" id="tab-id" onclick="switchTab('id')">Theo Mã SV</div>
+            <div class="tab" id="tab-name" onclick="switchTab('name')">Theo Họ Tên</div>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div id="search-id-form">
+            <div class="form-group">
+              <label>Mã Sinh Viên</label>
+              <input id="search-id-input" placeholder="VD: SV001" />
+            </div>
+            <button class="btn btn-search" onclick="searchById()">Tìm theo mã SV</button>
+          </div>
+          <div id="search-name-form" style="display:none">
+            <div class="form-group">
+              <label>Họ và Tên</label>
+              <input id="search-name-input" placeholder="VD: Nguyễn" />
+            </div>
+            <button class="btn btn-search" onclick="searchByName()">Tìm theo họ tên</button>
+          </div>
+          <div class="search-result-panel" id="search-results">
+            <h4 id="search-result-title">Kết quả tìm kiếm</h4>
+            <div id="search-result-body"></div>
+          </div>
+          <div class="alert" id="search-alert"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT: DATA + TREE -->
+    <div>
+
+      <!-- STATS + TABLE -->
+      <div class="panel" style="margin-bottom:20px">
+        <div class="panel-header">
+          <span class="panel-icon">📋</span>
+          <h2>Bảng Dữ Liệu Gốc</h2>
+          <span style="margin-left:auto;font-size:11px;color:var(--text-muted);font-family:var(--mono)">STUDENTS TABLE</span>
+        </div>
+        <div class="panel-body">
+          <div class="stats">
+            <div class="stat"><div class="stat-val" id="stat-count">0</div><div class="stat-label">Tổng SV</div></div>
+            <div class="stat"><div class="stat-val" id="stat-male" style="color:var(--success)">0</div><div class="stat-label">Nam</div></div>
+            <div class="stat"><div class="stat-val" id="stat-female" style="color:#f472b6">0</div><div class="stat-label">Nữ</div></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Mã SV</th>
+                  <th>Họ và Tên</th>
+                  <th>Giới Tính</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="student-table-body">
+                <tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- LOG -->
+          <div style="margin-top:16px">
+            <div class="btree-label">📜 Nhật Ký Thao Tác</div>
+            <div class="log-panel" id="op-log"><div class="log-empty">Chưa có thao tác nào</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- B-TREE INDEX -->
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-icon">🌲</span>
+          <h2>Cây Chỉ Mục B-Tree (Bậc 3)</h2>
+          <span style="margin-left:auto;font-size:11px;color:var(--text-muted);font-family:var(--mono)">MAX 2 KEYS/NODE</span>
+        </div>
+        <div class="panel-body">
+
+          <div class="btree-section">
+            <div class="btree-label">
+              🔑 Index theo Mã SV
+              <span>index_by_id</span>
+            </div>
+            <div class="btree-canvas" id="tree-id-canvas">
+              <div class="btree-empty">Chưa có dữ liệu</div>
+            </div>
+          </div>
+
+          <div class="btree-section" style="margin-top:20px">
+            <div class="btree-label">
+              👤 Index theo Họ Tên
+              <span>index_by_name</span>
+            </div>
+            <div class="btree-canvas" id="tree-name-canvas">
+              <div class="btree-empty">Chưa có dữ liệu</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════
+let currentHighlightId = null;
+let currentHighlightName = null;
+let searchMode = 'id';
+
+// ══════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════
+window.addEventListener('load', loadState);
+
+async function loadState() {
+  const res = await fetch('/api/state');
+  const data = await res.json();
+  renderAll(data, null, null);
+}
+
+// ══════════════════════════════════════════════
+//  SEED
+// ══════════════════════════════════════════════
+async function seedData() {
+  const res = await fetch('/api/seed', { method: 'POST' });
+  const data = await res.json();
+  renderAll(data.state, null, null);
+  const last = data.results[data.results.length - 1];
+  addLog('add', 'Đã nạp 5 sinh viên mẫu vào hệ thống');
+}
+
+// ══════════════════════════════════════════════
+//  ADD
+// ══════════════════════════════════════════════
+async function addStudent() {
+  const ma = document.getElementById('add-id').value.trim();
+  const ten = document.getElementById('add-name').value.trim();
+  const gt = document.getElementById('add-gender').value;
+  
+  if (!ma || !ten) { showAlert('add-alert', 'error', 'Vui lòng nhập đầy đủ thông tin!'); return; }
+  
+  const res = await fetch('/api/students', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ma_sv: ma, ho_ten: ten, gioi_tinh: gt })
+  });
+  const data = await res.json();
+  
+  if (data.success) {
+    showAlert('add-alert', 'success', data.message);
+    document.getElementById('add-id').value = '';
+    document.getElementById('add-name').value = '';
+    renderAll(data, null, null);
+    addLog('add', data.message);
+  } else {
+    showAlert('add-alert', 'error', data.message);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  DELETE
+// ══════════════════════════════════════════════
+async function deleteStudent(ma_sv) {
+  const id = ma_sv || document.getElementById('del-id').value.trim();
+  if (!id) { showAlert('del-alert', 'error', 'Vui lòng nhập mã SV!'); return; }
+  
+  const res = await fetch(`/api/students/${id}`, { method: 'DELETE' });
+  const data = await res.json();
+  
+  if (data.success) {
+    showAlert('del-alert', 'success', data.message);
+    document.getElementById('del-id').value = '';
+    renderAll(data, null, null);
+    addLog('delete', data.message);
+  } else {
+    showAlert('del-alert', 'error', data.message);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  SEARCH
+// ══════════════════════════════════════════════
+function switchTab(mode) {
+  searchMode = mode;
+  document.getElementById('tab-id').classList.toggle('active', mode === 'id');
+  document.getElementById('tab-name').classList.toggle('active', mode === 'name');
+  document.getElementById('search-id-form').style.display = mode === 'id' ? '' : 'none';
+  document.getElementById('search-name-form').style.display = mode === 'name' ? '' : 'none';
+  document.getElementById('search-results').classList.remove('show');
+}
+
+async function searchById() {
+  const id = document.getElementById('search-id-input').value.trim();
+  if (!id) { showAlert('search-alert', 'error', 'Vui lòng nhập mã SV!'); return; }
+  
+  const res = await fetch(`/api/search/id/${id}`);
+  const data = await res.json();
+  showSearchResult(data);
+  renderAll(data, data.highlight_key, null);
+  addLog('search', data.message);
+}
+
+async function searchByName() {
+  const name = document.getElementById('search-name-input').value.trim();
+  if (!name) { showAlert('search-alert', 'error', 'Vui lòng nhập tên!'); return; }
+  
+  const res = await fetch(`/api/search/name?q=${encodeURIComponent(name)}`);
+  const data = await res.json();
+  showSearchResult(data);
+  const highlightKeys = data.found.map(s => s.ma_sv);
+  renderAll(data, null, data.highlight_key, highlightKeys);
+  addLog('search', data.message);
+}
+
+function showSearchResult(data) {
+  const panel = document.getElementById('search-results');
+  const body = document.getElementById('search-result-body');
+  const title = document.getElementById('search-result-title');
+  
+  hideAlert('search-alert');
+  
+  if (data.found && data.found.length > 0) {
+    title.textContent = `✅ Tìm thấy ${data.found.length} sinh viên`;
+    body.innerHTML = data.found.map(s =>
+      `<div class="search-result-item">
+        <span style="font-family:var(--mono);color:var(--accent);font-size:11px">${s.ma_sv}</span>
+        &nbsp;·&nbsp; <strong>${s.ho_ten}</strong>
+        &nbsp;·&nbsp; <span style="color:var(--text-muted)">${s.gioi_tinh}</span>
+      </div>`
+    ).join('');
+    panel.classList.add('show');
+  } else {
+    showAlert('search-alert', 'error', data.message);
+    panel.classList.remove('show');
+  }
+}
+
+// ══════════════════════════════════════════════
+//  RENDER ALL
+// ══════════════════════════════════════════════
+function renderAll(data, highlightId, highlightName, highlightIds) {
+  const table = data.table_snapshot || data.table || [];
+  const idIndex = data.index_id_snapshot || data.index_id;
+  const nameIndex = data.index_name_snapshot || data.index_name;
+  
+  renderTable(table, highlightId, highlightIds);
+  if (idIndex) renderTree('tree-id-canvas', idIndex, highlightId, false);
+  if (nameIndex) renderTree('tree-name-canvas', nameIndex, highlightName, true);
+  updateStats(table);
+}
+
+// ══════════════════════════════════════════════
+//  RENDER TABLE
+// ══════════════════════════════════════════════
+function renderTable(students, highlightId, highlightIds) {
+  const tbody = document.getElementById('student-table-body');
+  if (!students || students.length === 0) {
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="5">Chưa có dữ liệu</td></tr>';
+    return;
+  }
+  tbody.innerHTML = students.map((s, i) => {
+    const isHL = highlightId && s.ma_sv === highlightId.toUpperCase();
+    const isHLIds = highlightIds && highlightIds.includes(s.ma_sv);
+    const rowClass = isHL ? 'highlight' : (isHLIds ? 'highlight-name' : '');
+    return `<tr class="${rowClass}">
+      <td style="color:var(--text-muted);font-size:11px">${i+1}</td>
+      <td class="td-code">${s.ma_sv}</td>
+      <td>${s.ho_ten}</td>
+      <td class="${s.gioi_tinh === 'Nam' ? 'gender-m' : 'gender-f'}">${s.gioi_tinh}</td>
+      <td><button class="del-btn" onclick="deleteStudent('${s.ma_sv}')">Xóa</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function updateStats(students) {
+  document.getElementById('stat-count').textContent = students.length;
+  document.getElementById('stat-male').textContent = students.filter(s => s.gioi_tinh === 'Nam').length;
+  document.getElementById('stat-female').textContent = students.filter(s => s.gioi_tinh === 'Nữ').length;
+}
+
+// ══════════════════════════════════════════════
+//  RENDER B-TREE SVG
+// ══════════════════════════════════════════════
+function renderTree(canvasId, nodeData, highlightKey, isName) {
+  const canvas = document.getElementById(canvasId);
+  
+  if (!nodeData || nodeData.keys.length === 0) {
+    canvas.innerHTML = '<div class="btree-empty">Cây rỗng</div>';
+    return;
+  }
+
+  // Build tree layout
+  const levels = [];
+  computeLevels(nodeData, 0, levels);
+  
+  const NODE_W = 120;
+  const NODE_H = 36;
+  const H_GAP = 20;
+  const V_GAP = 60;
+  
+  // Compute positions
+  const positions = {};
+  let totalWidth = 0;
+  
+  function layout(node, level, offset) {
+    if (!node) return offset;
+    
+    if (node.leaf || !node.children || node.children.length === 0) {
+      const x = offset * (NODE_W + H_GAP);
+      positions[nodeKey(node)] = { x, y: level * (NODE_H + V_GAP), node };
+      return offset + 1;
+    }
+    
+    let start = offset;
+    let childOffsets = [];
+    let cur = offset;
+    for (const child of node.children) {
+      const co = cur;
+      cur = layout(child, level + 1, cur);
+      childOffsets.push((co + cur - 1) / 2);
+    }
+    
+    const cx = ((childOffsets[0] + childOffsets[childOffsets.length-1]) / 2) * (NODE_W + H_GAP);
+    positions[nodeKey(node)] = { x: cx, y: level * (NODE_H + V_GAP), node };
+    return cur;
+  }
+  
+  let nodeCounter = 0;
+  function nodeKey(n) {
+    if (!n._id) n._id = nodeCounter++;
+    return n._id;
+  }
+  
+  const leafCount = countLeaves(nodeData);
+  layout(nodeData, 0, 0);
+  
+  // SVG dimensions
+  const allPos = Object.values(positions);
+  if (allPos.length === 0) { canvas.innerHTML = '<div class="btree-empty">Cây rỗng</div>'; return; }
+  
+  const maxX = Math.max(...allPos.map(p => p.x));
+  const maxY = Math.max(...allPos.map(p => p.y));
+  const svgW = maxX + NODE_W + 40;
+  const svgH = maxY + NODE_H + 40;
+  const offsetX = 20;
+  const offsetY = 20;
+  
+  // Build SVG
+  let edges = '';
+  let nodes = '';
+  
+  function drawNode(node, pos) {
+    const { x, y } = pos;
+    const px = x + offsetX;
+    const py = y + offsetY;
+    
+    // Draw edges to children
+    if (!node.leaf && node.children) {
+      for (const child of node.children) {
+        const cp = positions[nodeKey(child)];
+        if (cp) {
+          const cx = cp.x + offsetX + NODE_W / 2;
+          const cy = cp.y + offsetY;
+          edges += `<line class="edge" x1="${px + NODE_W/2}" y1="${py + NODE_H}" x2="${cx}" y2="${cy}"/>`;
+        }
+      }
+    }
+    
+    // Determine highlight
+    const nodeKeys = node.keys || [];
+    const isHL = highlightKey && nodeKeys.some(k => k.toLowerCase() === highlightKey.toLowerCase());
+    const boxClass = isHL ? (isName ? 'node-box highlighted-name' : 'node-box highlighted') : 'node-box';
+    const textClass = isHL ? (isName ? 'node-key highlighted-name' : 'node-key highlighted') : 'node-key';
+    
+    // Node box
+    const keyCount = nodeKeys.length;
+    const wPerKey = NODE_W / Math.max(keyCount, 1);
+    
+    nodes += `<rect class="${boxClass}" x="${px}" y="${py}" width="${NODE_W}" height="${NODE_H}" rx="6" ry="6"/>`;
+    
+    // Dividers + keys
+    for (let i = 0; i < keyCount; i++) {
+      const kx = px + wPerKey * (i + 0.5);
+      const ky = py + NODE_H / 2;
+      
+      // Truncate key for display
+      let displayKey = nodeKeys[i];
+      if (isName && displayKey.length > 8) displayKey = displayKey.substring(0, 8) + '…';
+      if (!isName && displayKey.length > 10) displayKey = displayKey.substring(0, 10);
+      
+      const isKeyHL = isHL && highlightKey && nodeKeys[i].toLowerCase() === highlightKey.toLowerCase();
+      const kClass = isKeyHL ? (isName ? 'node-key highlighted-name' : 'node-key highlighted') : 'node-key';
+      
+      nodes += `<text class="${kClass}" x="${kx}" y="${ky + 4}" text-anchor="middle">${displayKey}</text>`;
+      
+      if (i < keyCount - 1) {
+        nodes += `<line stroke="var(--border)" stroke-width="1" x1="${px + wPerKey*(i+1)}" y1="${py+4}" x2="${px + wPerKey*(i+1)}" y2="${py+NODE_H-4}"/>`;
+      }
+    }
+    
+    // Recurse
+    if (!node.leaf && node.children) {
+      for (const child of node.children) {
+        const cp = positions[nodeKey(child)];
+        if (cp) drawNode(child, cp);
+      }
+    }
+  }
+  
+  const rootPos = positions[nodeKey(nodeData)];
+  if (rootPos) drawNode(nodeData, rootPos);
+  
+  canvas.innerHTML = `<svg class="tree-svg" viewBox="0 0 ${svgW} ${svgH}" width="${svgW}" height="${svgH}" xmlns="http://www.w3.org/2000/svg">
+    ${edges}${nodes}
+  </svg>`;
+}
+
+function countLeaves(node) {
+  if (!node) return 0;
+  if (node.leaf || !node.children || node.children.length === 0) return 1;
+  return node.children.reduce((s, c) => s + countLeaves(c), 0);
+}
+
+function computeLevels(node, level, levels) {
+  if (!node) return;
+  if (!levels[level]) levels[level] = [];
+  levels[level].push(node);
+  if (node.children) for (const c of node.children) computeLevels(c, level+1, levels);
+}
+
+// ══════════════════════════════════════════════
+//  LOG
+// ══════════════════════════════════════════════
+const logs = [];
+function addLog(op, msg) {
+  logs.unshift({ op, msg, time: new Date().toLocaleTimeString('vi-VN') });
+  if (logs.length > 20) logs.pop();
+  
+  const container = document.getElementById('op-log');
+  container.innerHTML = logs.map(l => `
+    <div class="log-entry">
+      <span class="log-op op-${l.op}">${l.op === 'add' ? 'THÊM' : l.op === 'delete' ? 'XÓA' : 'TÌM'}</span>
+      <span class="log-msg">${l.msg}</span>
+      <span style="font-size:10px;color:var(--text-muted);flex-shrink:0">${l.time}</span>
+    </div>
+  `).join('');
+}
+
+// ══════════════════════════════════════════════
+//  UTILS
+// ══════════════════════════════════════════════
+function showAlert(id, type, msg) {
+  const el = document.getElementById(id);
+  el.className = `alert show alert-${type}`;
+  el.textContent = msg;
+  setTimeout(() => { el.className = 'alert'; }, 4000);
+}
+function hideAlert(id) {
+  document.getElementById(id).className = 'alert';
+}
+</script>
+</body>
+</html>
